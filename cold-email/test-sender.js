@@ -14,10 +14,12 @@ const hadConfig = fs.existsSync(cfgPath);
 // Write a test config (restore original after)
 const origConfig = hadConfig ? fs.readFileSync(cfgPath, 'utf8') : null;
 const testCfg = {
-  smtp: { host: 'localhost', port: 587 },
-  from: { name: 'Test', email: 'test@test.com' },
+  senders: [
+    { smtp: { host: 'localhost', port: 587 }, from: { name: 'Test A', email: 'a@test.com' } },
+    { smtp: { host: 'localhost', port: 587 }, from: { name: 'Test B', email: 'b-sender@test.com' } }
+  ],
   replyTo: 'test@test.com',
-  limits: { perDay: 30, perHour: 10, delayBetweenMs: 0 },
+  limits: { perDay: 30, perSenderPerDay: 15, perHour: 10, delayBetweenMs: 0 },
   followUp: { day3: true, day7: true, day14: true, stopOnReply: true },
   tracking: { logFile: 'send-log.test.json', prospectsFile: 'prospects.test.json' }
 };
@@ -108,6 +110,34 @@ log.sent = Array.from({ length: 30 }, (_, i) => ({ email: i + '@test.com', date:
 assert(!checkLimits(log).ok, 'daily limit blocks at 30');
 log.sent = Array.from({ length: 5 }, (_, i) => ({ email: i + '@test.com', date: new Date().toISOString().slice(0, 10), at: new Date().toISOString() }));
 assert(checkLimits(log).ok, 'under limit: ok');
+
+// --- Test sender rotation ---
+function pickSender(log) {
+  const today = new Date().toISOString().slice(0, 10);
+  const perSenderLimit = testCfg.limits.perSenderPerDay || testCfg.limits.perDay;
+  let best = null, bestCount = Infinity;
+  for (let i = 0; i < testCfg.senders.length; i++) {
+    const email = testCfg.senders[i].from.email;
+    const count = log.sent.filter(s => s.date === today && s.sentFrom === email).length;
+    if (count < perSenderLimit && count < bestCount) { best = i; bestCount = count; }
+  }
+  return best !== null ? best : 0;
+}
+
+// Empty log: picks first sender
+log = { sent: [], replies: [] };
+assert(pickSender(log) === 0, 'empty: picks sender 0');
+
+// Sender 0 has 5 sends, sender 1 has 0: picks sender 1
+log.sent = Array.from({ length: 5 }, (_, i) => ({ email: i + '@x.com', date: new Date().toISOString().slice(0, 10), at: new Date().toISOString(), sentFrom: 'a@test.com' }));
+assert(pickSender(log) === 1, 'rotation: picks the less-used sender');
+
+// Both at limit: falls back to 0
+log.sent = [
+  ...Array.from({ length: 15 }, (_, i) => ({ email: i + '@x.com', date: new Date().toISOString().slice(0, 10), at: new Date().toISOString(), sentFrom: 'a@test.com' })),
+  ...Array.from({ length: 15 }, (_, i) => ({ email: (i+20) + '@x.com', date: new Date().toISOString().slice(0, 10), at: new Date().toISOString(), sentFrom: 'b-sender@test.com' })),
+];
+assert(pickSender(log) === 0, 'both at limit: fallback to 0');
 
 // --- Cleanup ---
 try { fs.unlinkSync(logPath); } catch (e) {}

@@ -1,21 +1,35 @@
 {
-  "smtp": {
-    "host": "smtp.gmail.com",
-    "port": 587,
-    "secure": false,
-    "auth": {
-      "user": "sales@sbenterprise.in",
-      "pass": "your-app-password-here"
+  "senders": [
+    {
+      "smtp": {
+        "host": "smtp.yourdomain.com",
+        "port": 587,
+        "secure": false,
+        "auth": {
+          "user": "het@sbenterprise.in",
+          "pass": "app-password-1"
+        }
+      },
+      "from": { "name": "Het Shah - SB Enterprise", "email": "het@sbenterprise.in" }
+    },
+    {
+      "smtp": {
+        "host": "smtp.yourdomain.com",
+        "port": 587,
+        "secure": false,
+        "auth": {
+          "user": "sales@sbenterprise.in",
+          "pass": "app-password-2"
+        }
+      },
+      "from": { "name": "SB Enterprise", "email": "sales@sbenterprise.in" }
     }
-  },
-  "from": {
-    "name": "Het Shah - SB Enterprise",
-    "email": "sales@sbenterprise.in"
-  },
+  ],
   "replyTo": "sales@sbenterprise.in",
 
   "limits": {
-    "perDay": 30,
+    "perDay": 40,
+    "perSenderPerDay": 20,
     "perHour": 10,
     "delayBetweenMs": 45000
   },

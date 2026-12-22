@@ -13,6 +13,8 @@ if (!fs.existsSync(CFG_FILE)) {
   process.exit(1);
 }
 const cfg = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+// Support old single-sender config and new multi-sender config
+if (!cfg.senders && cfg.smtp) cfg.senders = [{ smtp: cfg.smtp, from: cfg.from }];
 const LOG_FILE = path.join(__dirname, cfg.tracking.logFile || 'send-log.json');
 const PROSPECTS_FILE = path.join(__dirname, cfg.tracking.prospectsFile || 'prospects.json');
 
@@ -64,6 +66,19 @@ function checkLimits(log) {
   if (todaySent >= cfg.limits.perDay) return { ok: false, reason: 'Daily limit reached (' + cfg.limits.perDay + ')' };
   if (lastHour >= cfg.limits.perHour) return { ok: false, reason: 'Hourly limit reached (' + cfg.limits.perHour + ')' };
   return { ok: true, todaySent, lastHour };
+}
+
+// Pick the sender with fewest sends today (round-robin by volume)
+function pickSender(log) {
+  const today = new Date().toISOString().slice(0, 10);
+  const perSenderLimit = cfg.limits.perSenderPerDay || cfg.limits.perDay;
+  let best = null, bestCount = Infinity;
+  for (let i = 0; i < cfg.senders.length; i++) {
+    const email = cfg.senders[i].from.email;
+    const count = log.sent.filter(s => s.date === today && s.sentFrom === email).length;
+    if (count < perSenderLimit && count < bestCount) { best = i; bestCount = count; }
+  }
+  return best !== null ? best : 0;
 }
 
 // --- Which emails are due ---
@@ -130,6 +145,13 @@ function showStatus(prospects, log) {
   console.log('  Replied:                ' + replied);
   console.log('  Sequence complete:      ' + done);
   console.log('  Sent today:             ' + todaySent + '/' + cfg.limits.perDay);
+  if (cfg.senders.length > 1) {
+    const perLimit = cfg.limits.perSenderPerDay || cfg.limits.perDay;
+    for (const s of cfg.senders) {
+      const c = log.sent.filter(x => x.date === today && x.sentFrom === s.from.email).length;
+      console.log('    ' + s.from.email + ': ' + c + '/' + perLimit);
+    }
+  }
   console.log('');
 
   const duelist = dueEmails(prospects, log);
@@ -164,11 +186,15 @@ async function sendBatch(dryRun) {
   const limits = checkLimits(log);
   if (!limits.ok) { console.log(limits.reason + '. Try again later.'); return; }
 
-  const transporter = dryRun ? null : nodemailer.createTransport(cfg.smtp);
-
+  // Connect all senders upfront
+  const transporters = [];
   if (!dryRun) {
-    try { await transporter.verify(); console.log('SMTP connected.'); }
-    catch (e) { console.error('SMTP connection failed: ' + e.message); process.exit(1); }
+    for (const s of cfg.senders) {
+      const t = nodemailer.createTransport(s.smtp);
+      try { await t.verify(); console.log('SMTP connected: ' + s.from.email); transporters.push(t); }
+      catch (e) { console.error('SMTP failed for ' + s.from.email + ': ' + e.message + ' — skipping'); }
+    }
+    if (!transporters.length) { console.error('No working SMTP connections.'); process.exit(1); }
   }
 
   const batch = due.slice(0, cfg.limits.perDay - limits.todaySent);
@@ -180,14 +206,27 @@ async function sendBatch(dryRun) {
     const subject = fillTemplate(tpl.subject, prospect);
     const body = fillTemplate(tpl.body, prospect);
 
-    console.log((i + 1) + '. ' + tplName.padEnd(6) + ' → ' + prospect.company + ' <' + prospect.email + '>');
+    // Follow-ups come from the same sender as day0 for thread continuity
+    const sentHistory = (log.sent || []).filter(s => s.email === prospect.email);
+    let sIdx;
+    if (step > 0 && sentHistory.length) {
+      const origFrom = sentHistory[0].sentFrom;
+      sIdx = cfg.senders.findIndex(s => s.from.email === origFrom);
+      if (sIdx < 0) sIdx = pickSender(log);
+    } else {
+      sIdx = pickSender(log);
+    }
+    const sender = cfg.senders[sIdx];
+
+    console.log((i + 1) + '. ' + tplName.padEnd(6) + ' → ' + prospect.company + ' <' + prospect.email + '>' + (cfg.senders.length > 1 ? '  [via ' + sender.from.email + ']' : ''));
     if (dryRun) {
       console.log('   Subject: ' + subject);
       console.log('   ' + body.split('\n')[0].slice(0, 80) + '...\n');
     } else {
+      const transporter = transporters[Math.min(sIdx, transporters.length - 1)];
       try {
         await transporter.sendMail({
-          from: '"' + cfg.from.name + '" <' + cfg.from.email + '>',
+          from: '"' + sender.from.name + '" <' + sender.from.email + '>',
           to: prospect.email,
           replyTo: cfg.replyTo,
           subject,
@@ -199,6 +238,7 @@ async function sendBatch(dryRun) {
           company: prospect.company,
           template: tplName,
           step,
+          sentFrom: sender.from.email,
           date: new Date().toISOString().slice(0, 10),
           at: new Date().toISOString()
         });

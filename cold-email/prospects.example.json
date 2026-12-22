@@ -1,0 +1,18 @@
+[
+  {
+    "email": "info@example-fabricator.com",
+    "name": "Rajesh Patel",
+    "company": "Patel Aluminium Works",
+    "city": "Ahmedabad",
+    "niche": "aluminium-fabricator",
+    "observation": "does UPVC and aluminium windows for residential projects"
+  },
+  {
+    "email": "sales@example-contractor.com",
+    "name": "Vikram Singh",
+    "company": "VS Construction",
+    "city": "Surat",
+    "niche": "contractor",
+    "observation": "handles 10+ flat projects a year, currently sources hardware from local dealers"
+  }
+]

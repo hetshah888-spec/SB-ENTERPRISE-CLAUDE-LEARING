@@ -1,0 +1,15 @@
+{
+  "name": "sb-cold-email",
+  "version": "1.0.0",
+  "description": "Cold email outreach for SB Enterprise - B2B hardware",
+  "main": "sender.js",
+  "scripts": {
+    "send": "node sender.js",
+    "dry-run": "node sender.js --dry-run",
+    "status": "node sender.js --status",
+    "test": "node test-sender.js"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.8"
+  }
+}

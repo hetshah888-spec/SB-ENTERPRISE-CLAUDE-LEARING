@@ -1,0 +1,34 @@
+{
+  "smtp": {
+    "host": "smtp.gmail.com",
+    "port": 587,
+    "secure": false,
+    "auth": {
+      "user": "sales@sbenterprise.in",
+      "pass": "your-app-password-here"
+    }
+  },
+  "from": {
+    "name": "Het Shah - SB Enterprise",
+    "email": "sales@sbenterprise.in"
+  },
+  "replyTo": "sales@sbenterprise.in",
+
+  "limits": {
+    "perDay": 30,
+    "perHour": 10,
+    "delayBetweenMs": 45000
+  },
+
+  "followUp": {
+    "day3": true,
+    "day7": true,
+    "day14": true,
+    "stopOnReply": true
+  },
+
+  "tracking": {
+    "logFile": "send-log.json",
+    "prospectsFile": "prospects.json"
+  }
+}
